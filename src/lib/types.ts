@@ -91,6 +91,6 @@ export type DashboardData = {
     pendingSessions: number;
     blockedEvents: number;
     reviewRate: number;
-    overdueReviews: number;
+    exportableRecords: number;
   };
 };

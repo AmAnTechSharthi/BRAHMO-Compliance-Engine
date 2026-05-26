@@ -165,6 +165,7 @@ with check (
     from matter_permissions mp
     where mp.matter_id = ai_sessions.matter_id
       and mp.user_id = current_app_user_id()
+      and mp.permission_level = 'full'
   )
 );
 

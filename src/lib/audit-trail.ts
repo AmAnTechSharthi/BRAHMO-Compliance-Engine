@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { checkAccess } from "./ethical-wall";
+import { checkAccess, logBlockedAccess } from "./ethical-wall";
 import { getSupabaseAdmin } from "./supabase";
 import type { AiSession, ReviewDecision } from "./types";
 
@@ -52,12 +52,47 @@ export async function listAllSessions() {
 }
 
 export async function recordSessionStart(userId: string, matterId: string, queryType = "draft") {
+  const supabase = getSupabaseAdmin();
+
+  const { data: permission, error: permissionError } = await supabase
+    .from("matter_permissions")
+    .select("permission_level")
+    .eq("user_id", userId)
+    .eq("matter_id", matterId)
+    .maybeSingle();
+
+  if (permissionError) {
+    throw new Error(permissionError.message);
+  }
+
+  if (!permission) {
+    const access = await checkAccess(userId, matterId);
+    return { access, session: null };
+  }
+
+  if (permission.permission_level !== "full") {
+    const event = await logBlockedAccess(
+      userId,
+      matterId,
+      "insufficient_permission",
+      `AI session start blocked because user=${userId} has ${permission.permission_level} access on matter=${matterId}.`,
+    );
+
+    return {
+      access: {
+        status: "blocked" as const,
+        matter: null,
+        event,
+      },
+      session: null,
+    };
+  }
+
   const access = await checkAccess(userId, matterId);
   if (access.status === "blocked") {
     return { access, session: null };
   }
 
-  const supabase = getSupabaseAdmin();
   const id = `sess_${crypto.randomUUID()}`;
 
   const { data, error } = await supabase
